@@ -1,0 +1,18 @@
+{
+  "id": "cylinder-vr",
+  "title": "Cylinder VR",
+  "version": "1.1.0",
+  "platform": "windows-x64",
+  "exe": "CylinderOfDoubtVR.exe",
+  "args": ["--from-launcher"],
+  "workingDir": ".",
+  "data": ["game", "ruffdogs-game.json"],
+  "engine": "150.0.23",
+  "rating": "M",
+  "content": ["Graphic gun violence", "Blood and gore", "Depictions of Russian roulette"],
+  "vr": true,
+  "exitCodes": {
+    "0": "Closed normally (Quit in the game, or the window was closed)",
+    "1": "The shared Ruff Dogs engine is missing or would not start: run RuffDogsSetup.exe again"
+  }
+}

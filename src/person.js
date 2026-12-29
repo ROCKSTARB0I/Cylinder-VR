@@ -1,6 +1,6 @@
 // Loads a cast member and brings them to life in a chair: breathing, blinking, looking about, reaching, flinching, dying.
 import * as THREE from 'three';
-import { who } from './cast.js'; import { Hand, handsOnly } from './hands.js'; import { gunShape, WRIST, gripAim } from './gun.js';
+import { who } from './cast.js'; import { Hand, handsOnly } from './hands.js'; import { gunShape, SEAT, gripAim } from './gun.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), files = new Map();
 const T = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, C = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 // Small reader for our own .glb files (made by tools/build_cast.py)
@@ -12,7 +12,7 @@ async function read(id) {
   const tex = await Promise.all((j.textures || []).map(async t => { const im = j.images[t.extensions?.EXT_texture_webp?.source ?? t.source], b = j.bufferViews[im.bufferView]; const bmp = await createImageBitmap(new Blob([new Uint8Array(ab, base + (b.byteOffset || 0), b.byteLength)], { type: im.mimeType }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); const x = new THREE.Texture(bmp); x.flipY = false; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 4; x.needsUpdate = true; return x; }));
   const mats = j.materials.map(m => { const p = m.pbrMetallicRoughness, o = { map: tex[p.baseColorTexture?.index] || null, roughness: p.roughnessFactor ?? 1, metalness: 0, side: THREE.FrontSide }; if (o.map) o.map.colorSpace = THREE.SRGBColorSpace; if (m.normalTexture) o.normalMap = tex[m.normalTexture.index];
     if (/Hair/.test(m.name)) Object.assign(o, { alphaTest: .42, side: THREE.DoubleSide }); if (/Brows|Lashes/.test(m.name)) Object.assign(o, { transparent: true, alphaTest: .08, depthWrite: false, side: THREE.DoubleSide }); if (/Clothes|Shoes|Under/.test(m.name)) o.side = THREE.DoubleSide; if (/Eyes/.test(m.name)) o.alphaTest = .3;
-    const r = new THREE.MeshStandardMaterial(o); r.name = m.name; return r; });
+    if (/^Body/.test(m.name)) o.color = 0xc9c0ba; const r = new THREE.MeshStandardMaterial(o); r.name = m.name; return r; });
   const skinNames = j.skins[0].joints.map(i => j.nodes[i].name);
   // Pull skin that is under clothes in a little, so it can never poke through them
   const tuck = g => { const P = g.attributes.position, N = g.attributes.normal, J = g.attributes.skinIndex, W = g.attributes.skinWeight; for (let i = 0; i < P.count; i++) { let k = 0; for (let c = 0; c < 4; c++) if (/^(spine|pelvis|thigh|calf|Root|breast)/i.test(skinNames[J.array[i * 4 + c]])) k += W.array[i * 4 + c]; k *= .013; P.setXYZ(i, P.getX(i) - N.getX(i) * k, P.getY(i) - N.getY(i) * k, P.getZ(i) - N.getZ(i) * k); } };
@@ -38,15 +38,16 @@ export class Person {
     this.b = Object.fromEntries(skin.joints.map(i => [nodes[i].name, objs[i]])); g.updateMatrixWorld(true);
     const sk = new THREE.Skeleton(skin.joints.map(i => objs[i]), skin.joints.map((_, k) => new THREE.Matrix4().fromArray(d.inv, k * 16)));
     this.meshes = nodes.filter(n => n.mesh !== undefined).map(n => { const q = d.geos[n.mesh], m = new THREE.SkinnedMesh(q.g, q.mat); m.name = n.name; m.frustumCulled = false; m.castShadow = !/Eyes|Lashes|Brows|Teeth|Under|Tongue/.test(n.name); m.receiveShadow = true; if (q.names) { m.morphTargetInfluences = q.names.map(() => 0); this.face = m; this.morph = Object.fromEntries(q.names.map((x, i) => [x, i])); } g.add(m); m.bind(sk, new THREE.Matrix4()); return m; });
-    this.hd2 = { l: new Hand(this.b, 'l'), r: new Hand(this.b, 'r') }; this.floor = null;
+    const body = this.meshes.find(m => /^Body/.test(m.name)); this.hd2 = { l: new Hand(this.b, 'l', body), r: new Hand(this.b, 'r', body) }; this.floor = null;
     this.rest = Object.values(this.b).map(b => [b, b.quaternion.clone(), b.position.clone()]); this.hipY = V().setFromMatrixPosition(this.b.pelvis.matrixWorld).y;
     this.t = Math.random() * 50; this.blink = 2; this.gaze = V(0, 1, .6); this.want = this.gaze.clone(); this.next = 0; this.fear = 0; this.talk = 0; this.flinch = 0; this.dead = 0; this.alive = true; this.grab = 0; this.hands = null; this.head = null; this.kick = V(); this.lift = 0; this.nod = 0; this.shift = V(); this.sv = V(); this.handAt = [null, null]; this.hold = {}; this.tense = 0; this.follow = null; this.sway = [0, 1, 2, 3, 4, 5].map(() => Math.random() * 99); this.act = null; this.actAt = 3 + Math.random() * 8; this.style = [Math.random(), Math.random()];
   }
   // fit both hands to the revolver ahead of time, so nothing is worked out in the middle of a game
-  prepare() { for (const s of ['l', 'r']) for (const n of [0, 1]) this.hd2[s].solve('gun' + n, gunShape, WRIST(s), gripAim(s, n)); }
+  prepare() { for (const s of ['l', 'r']) for (const n of [0, 1]) this.hd2[s].solve('gun' + n, gunShape, this.seat(s), gripAim(s, n)); }
   onlyHands(on) { if (on && !this.cut) { const m = this.meshes.find(m => /^Body/.test(m.name)); this.cut = handsOnly(m); this.group.add(this.cut); } if (this.cut) this.cut.visible = on; this.handsOn = on; for (const m of this.meshes) if (on) m.visible = false; else if (!/Teeth|Tongue|Shoes/.test(m.name)) m.visible = true; }
   headPos(v = V()) { return v.setFromMatrixPosition(this.b.head.matrixWorld).add(a1.set(0, .075, 0)); }
   die(dir) { this.alive = false; this.dead = 1e-4; this.kick.copy(dir); this.fall = Math.random() < .7 ? 1 : -1; }
+  seat(s) { return this.hd2[s].seat('gun', gunShape, SEAT); }
   revive() { this.alive = true; this.dead = 0; }
   // Point a hand: F = the way the fingers go, U = from little finger to index finger. Both in world space.
   aimHand(s, F, U) {
@@ -76,16 +77,17 @@ export class Person {
       // where this hand wants to be
       let G = { p: g.localToWorld(V(k * (.19 + this.style[0] * .05) + sh.z * .2 + N(2 + i, .19) * .012, .8, .43 + sh.y * .25 + N(4 - i, .23) * .012)), f: dir(-k * (.34 + this.style[1] * .3), -.03, 1), u: X.clone().multiplyScalar(-k), c: [.12 + this.fear * .3 + this.style[0] * .08, .17 + this.fear * .35 + this.style[1] * .1, .18] }; if (up) { G.p = g.localToWorld(V(k * .27 + N(2 + i, .19) * .01, .86 + this.lift, .07 + Math.sin(this.step + (k > 0 ? Math.PI : 0)) * .16 * Math.min(1, this.pace))); G.f = dir(k * .06, -1, .1); G.u = dir(-k * .15, .1, 1); G.c = [.3, .42, .25]; }
       const A = this.act; if (A && A.s === s && this.alive) { const w = ease(Math.min(1, A.t / .6)) * ease(Math.min(1, (A.L - A.t) / .6)); const to = A.k === 'face' ? { p: this.headPos(V()).add(dir(k * .035, -.115, .115).multiplyScalar(.165)), f: dir(-k * .55, .75, -.25), u: dir(-k * .2, .2, 1) } : { p: g.localToWorld(V(-k * .06, .83, .47 + Math.sin(A.t * 9) * .012)), f: dir(-k, -.02, .55), u: dir(0, .25, 1).applyAxisAngle(Y, 0) }; G.p.lerp(to.p, w); G.f.lerp(to.f, w); G.u.lerp(to.u, w); G.c = G.c.map((c, n) => c + ((n ? .55 : .4) - c) * w); }
-      const own = hold[s]; if (own && this.alive) G = { p: own.m ? own.m.clone().addScaledVector(own.f, -this.hd2[s].len) : own.p.clone(), f: own.f.clone(), u: own.u.clone(), c: own.c || [.4, .5, .3], g: own.g, own: true, snap: own.snap };
+      let own = hold[s]; if (own?.G) { const w = this.seat(s), wq = own.G.getWorldQuaternion(new THREE.Quaternion()); own = { ...own, p: own.G.localToWorld(w.p.clone()), f: w.f.clone().applyQuaternion(wq), u: w.u.clone().applyQuaternion(wq) }; } if (own && this.alive) G = { p: own.p.clone(), f: own.f.clone(), u: own.u.clone(), c: own.c || [.4, .5, .3], g: own.g, own: true, snap: own.snap, lock: !!own.G };
       if (D) { const f = this.fall > 0; G.p = g.localToWorld(f ? V(k * .36, .79, .5) : V(k * .31, .44, .02)); G.p.y += twitch * .05; G.f = f ? dir(-k * .2, -.05, 1) : dir(0, -1, .1); G.u = f ? X.clone().multiplyScalar(-k) : Z.clone(); G.c = [.35, .42 + twitch, .3]; }
       else if (!own && this.flinch > .02) { G.p.lerp(g.localToWorld(V(k * .15, 1.2 + this.lift, .3)), Math.min(1, this.flinch * 1.1)); G.f.lerp(dir(-k * .4, .9, .2), this.flinch); G.u.lerp(dir(-k * .3, .3, -1), this.flinch); G.c = [.2, .25, .2]; }
       if (!still && this.alive) { const tr = this.fear * .0022 + tense * .0028; G.p.add(a1.set(Math.sin(t * 61 + i) * tr, Math.sin(t * 53 + i * 2) * tr, Math.sin(t * 67) * tr)); }
       // hands have weight: they speed up, arc and slow down instead of jumping
       const H = this.handAt[i] ??= { p: G.p.clone(), v: V(), f: G.f.clone(), u: G.u.clone(), c: [...G.c] };
       if (G.snap) { H.p.copy(G.p); H.v.set(0, 0, 0); H.f.copy(G.f); H.u.copy(G.u); H.c = [...G.c]; } else { const st = D ? 60 : this.flinch > .1 && !own ? 260 : own ? 120 : 46, far = H.p.distanceTo(G.p), n = Math.max(1, Math.ceil(dt / .012)), q = dt / n; for (let z = 0; z < n; z++) { a2.copy(G.p).sub(H.p).multiplyScalar(st).addScaledVector(H.v, -2 * Math.sqrt(st) * .92); if (far > .12 && !D) a2.y += Math.min(3.2, far * 7); H.v.addScaledVector(a2, q); H.p.addScaledVector(H.v, q); } const e = 1 - Math.exp(-dt * (own ? 11 : 7)); H.f.lerp(G.f, e).normalize(); H.u.lerp(G.u, e).normalize(); H.c = H.c.map((c, z) => c + (G.c[z] - c) * e); }
+      H.k = G.lock ? Math.min(1, (H.k || 0) + dt / .22) : 0; if (H.k) { const e = ease(H.k); H.p.lerp(G.p, e); H.f.lerp(G.f, e).normalize(); H.u.lerp(G.u, e).normalize(); if (e === 1) H.v.set(0, 0, 0); }     // once it has hold of the gun, hand and gun move as one
       goal[s] = H;
       reach(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], H.p, dir(k * .8, -.75, -.4)); this.aimHand(s, H.f, H.u); {
-        const hd = this.hd2[s], on = G.g !== undefined && this.alive; H.g = (H.g || 0) + ((on ? 1 : 0) - (H.g || 0)) * (G.snap ? 1 : 1 - Math.exp(-dt * 13)); if (on) H.sq = G.g; let grip = null; if (H.g > .002) { const a = hd.solve('gun0', gunShape, WRIST(s), gripAim(s, 0)), b = hd.solve('gun1', gunShape, WRIST(s), gripAim(s, 1)), k = Math.min(1, H.sq || 0); grip = { ...a, index: a.index.map((x, n) => x + (b.index[n] - x) * k) }; }
+        const hd = this.hd2[s], on = G.g !== undefined && this.alive; H.g = (H.g || 0) + ((on ? 1 : 0) - (H.g || 0)) * (G.snap ? 1 : 1 - Math.exp(-dt * 13)); if (on) H.sq = G.g; let grip = null; if (H.g > .002) { const a = hd.solve('gun0', gunShape, this.seat(s), gripAim(s, 0)), b = hd.solve('gun1', gunShape, this.seat(s), gripAim(s, 1)), k = Math.min(1, H.sq || 0); grip = { ...a, index: a.index.map((x, n) => x + (b.index[n] - x) * k) }; }
         hd.pose(H.c, grip, H.g); if (!on && this.floor) hd.above(this.floor.y, p => p.x * p.x + p.z * p.z < this.floor.r * this.floor.r && p.y > this.floor.y - .06); } }
     if (this.act && (this.act.t += dt) > this.act.L) this.act = null;
     // eyes move first, then the head follows, and the chest a little after that

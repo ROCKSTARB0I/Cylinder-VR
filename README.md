@@ -20,6 +20,21 @@ Bare-hand tracking works too. Pick sitting or standing and set your height befor
 
 Online play needs the room server: `python3 server/server.py 9760` (Python 3, nothing to install), then open http://localhost:9760. The computer players work without it. Voice goes directly between players, so a few strict networks may block it.
 
+## Windows build for Ruff Dogs (from a Mac)
+
+Nothing is compiled: the `.exe` is the Ruff Dogs game program, and the game sits beside it. You need Python 3 (comes with Apple's command line tools) and the `ruff-dogs-launcher` folder.
+
+1. Plug in the drive that holds `ruff-dogs-launcher`. If it isn't at `/Volumes/RUFF DOGS/Claude Atlas Games/ruff-dogs-launcher`, run `export RD_LAUNCHER="/path/to/ruff-dogs-launcher"`.
+2. In this folder run `scripts/build_windows.sh`. It makes `build/windows/Cylinder VR/`:
+   - `CylinderOfDoubtVR.exe`: the Windows x64 program
+   - `game/`: the game and all its data
+   - `ruffdogs-game.json`: tells the program which game to run
+   - `ruffdogs.manifest.json`: app ID, version, launch arguments and exit codes
+3. Run `scripts/build_windows.sh --install` instead to also drop it into the launcher's library folder (`RD_LIBRARY` changes where).
+4. On the Windows PC, install Ruff Dogs once with `RuffDogsSetup.exe`, which adds the shared browser engine. Copy the whole `Cylinder VR` folder to `C:\Ruff Dogs Games\` and start `CylinderOfDoubtVR.exe`.
+
+It exits with 0 when closed normally and 1 when the engine is missing. The script never publishes to the Ruff Dogs store.
+
 ## Tests
 
     node --test tests/*.test.mjs

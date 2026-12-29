@@ -9,9 +9,10 @@ export function gunShape(m) {
   let d = dy ? Math.hypot(Math.max(0, g), dy) : g; d = Math.min(d, box(p, 7.7, -42, 14, -30, 42), box(p, 7.7, -45, -4, -51, -28), box(p, 5, 4, 15, -56, -30)); const rr = Math.hypot(p.x, p.y + 11.8) - 18.7, zz = Math.abs(p.z + 7) - 28; d = Math.min(d, Math.max(rr, zz) < 0 ? Math.max(rr, zz) : Math.hypot(Math.max(0, rr), Math.max(0, zz)));
   for (let q = 0; q < LOOP.length - 1; q++) { const [z0, y0] = LOOP[q], [z1, y1] = LOOP[q + 1], u = clamp(((p.z - z0) * (z1 - z0) + (p.y - y0) * (y1 - y0)) / ((z1 - z0) ** 2 + (y1 - y0) ** 2)); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(p.x) - 4), p.z - z0 - (z1 - z0) * u, p.y - y0 - (y1 - y0) * u) - 1.8); } return d / 1000;
 }
-// where the wrist sits behind the grip, and what the trigger finger and thumb reach for (n = 1 when the trigger is all the way back)
-export const WRIST = s => { const k = s === 'r' ? -1 : 1; return { m: V(k * .033, -.0604, -.0423), f: V(k * .34, -.105, 1).normalize(), u: V(k * -.27, 1, .01).normalize() }; };
-export const gripAim = (s, n) => { const k = s === 'r' ? 1 : -1; return { index: V(k * .004, -.0465, n ? -.0135 : -.0045), thumb: V(k * .0225, -.03, -.022) }; };
+// how a palm goes on: the line of the grip, the height of the middle knuckle, the hollow under the hammer the web presses into,
+// and what the trigger finger and thumb reach for (n = 1 when the trigger is all the way back)
+export const SEAT = { u: V(0, .965, .262), mid: -.0705, back: V(0, -.0235, -.0535), yaw: .2, deep: .37 };
+export const gripAim = (s, n) => { const k = s === 'r' ? 1 : -1; return { index: V(k * .001, -.0465, n ? -.0135 : -.0045), thumb: V(k * .0165, -.036, -.034) }; };
 export const GRIP = V(0, -.058, -.052), MUZZLE = V(0, 0, .144);
 const steel = { blue: [0x3a414d, .27, 1], worn: [0x55575b, .3, 1], brass: [0xb98236, .24, 1], lead: [0x5f5a55, .55, .8], wood: [0x3a170a, .46, 0], dark: [0x040404, 1, 0] };
 function material(name) {
