@@ -1,20 +1,33 @@
 // The revolver. No machinery: it goes where a hand puts it. Hammer, trigger and cylinder are linked like a real double action.
 import * as THREE from 'three';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), AX = -.0118, STEP = Math.PI / 3, clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+// The gun as a solid the fingers can feel: distance to its surface, in its own space (metres)
+const ST = [[-20, -46, -52, 6.4], [-25, -40.5, -52.6, 10.4], [-32, -35.2, -53.8, 13.4], [-41, -32.6, -55.6, 15], [-52, -34.4, -58.6, 15.1], [-64, -38.4, -61.8, 14.7], [-76, -40.6, -65, 14.9], [-88, -41, -68.6, 16], [-97, -40.6, -71.8, 16.9], [-104, -46, -69.6, 13]], box = (p, x, y0, y1, z0, z1) => { const a = Math.abs(p.x) - x, b = Math.max(y0 - p.y, p.y - y1), c = Math.max(z0 - p.z, p.z - z1); return Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(0, Math.max(a, b, c)); };
+const LOOP = [[12, -40], [14.5, -47], [11, -58], [2, -65], [-12, -66], [-24, -61], [-31, -52], [-33, -45]];
+export function gunShape(m) {
+  const p = V(m.x * 1000, m.y * 1000, m.z * 1000), y = clamp(p.y, -104, -20); let i = 0; while (i < ST.length - 2 && y < ST[i + 1][0]) i++; const a = ST[i], b = ST[i + 1], t = (y - a[0]) / (b[0] - a[0]), f = a[1] + (b[1] - a[1]) * t, k = a[2] + (b[2] - a[2]) * t, w = a[3] + (b[3] - a[3]) * t, c = (f + k) / 2, h = Math.max(6, (f - k) / 2), n = (Math.abs(p.x / w) ** 2.35 + Math.abs((p.z - c) / h) ** 2.35) ** (1 / 2.35), g = (n - 1) * Math.hypot(p.x, p.z - c) / Math.max(n, .01), dy = Math.abs(p.y - y);
+  let d = dy ? Math.hypot(Math.max(0, g), dy) : g; d = Math.min(d, box(p, 7.7, -42, 14, -30, 42), box(p, 7.7, -45, -4, -51, -28), box(p, 5, 4, 15, -56, -30)); const rr = Math.hypot(p.x, p.y + 11.8) - 18.7, zz = Math.abs(p.z + 7) - 28; d = Math.min(d, Math.max(rr, zz) < 0 ? Math.max(rr, zz) : Math.hypot(Math.max(0, rr), Math.max(0, zz)));
+  for (let q = 0; q < LOOP.length - 1; q++) { const [z0, y0] = LOOP[q], [z1, y1] = LOOP[q + 1], u = clamp(((p.z - z0) * (z1 - z0) + (p.y - y0) * (y1 - y0)) / ((z1 - z0) ** 2 + (y1 - y0) ** 2)); d = Math.min(d, Math.hypot(Math.max(0, Math.abs(p.x) - 4), p.z - z0 - (z1 - z0) * u, p.y - y0 - (y1 - y0) * u) - 1.8); } return d / 1000;
+}
+// where the wrist sits behind the grip, and what the trigger finger and thumb reach for (n = 1 when the trigger is all the way back)
+export const WRIST = s => { const k = s === 'r' ? -1 : 1; return { m: V(k * .033, -.0604, -.0423), f: V(k * .34, -.105, 1).normalize(), u: V(k * -.27, 1, .01).normalize() }; };
+export const gripAim = (s, n) => { const k = s === 'r' ? 1 : -1; return { index: V(k * .004, -.0465, n ? -.0135 : -.0045), thumb: V(k * .0225, -.03, -.022) }; };
 export const GRIP = V(0, -.058, -.052), MUZZLE = V(0, 0, .144);
-const steel = { blue: [0x23262c, .3, 1], worn: [0x77787a, .34, 1], brass: [0xc08a3c, .27, 1], lead: [0x5f5a55, .55, .8], wood: [0x2c1108, .4, 0], dark: [0x040404, 1, 0] };
+const steel = { blue: [0x3a414d, .27, 1], worn: [0x55575b, .3, 1], brass: [0xb98236, .24, 1], lead: [0x5f5a55, .55, .8], wood: [0x3a170a, .46, 0], dark: [0x040404, 1, 0] };
 function material(name) {
-  const [c, r, m] = steel[name], M = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }); M.name = name;
+  const [c, r, m] = steel[name], M = new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, specularIntensity: name === 'wood' ? .5 : 1 }); M.name = name;
   M.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wear;varying vec3 vP;varying vec2 vWr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position*1000.;vWr=wear.xy;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vP;varying vec2 vWr;
       float h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float ao=vWr.x,big=vn(vP*.16),mid=vn(vP*.8),fine=vn(vP*4.);
-        ${name === 'wood' ? `float gr=vn(vec3(vP.x*.9,dot(vP.yz,vec2(.28,.96))*.9,dot(vP.yz,vec2(.96,-.28))*.05)),gf=vn(vec3(vP.x*5.,dot(vP.yz,vec2(.28,.96))*7.,dot(vP.yz,vec2(.96,-.28))*.25));diffuseColor.rgb*=mix(vec3(.42,.36,.32),vec3(1.75,1.55,1.3),gr*.75+gf*.25);
-          vec2 q=vec2(dot(vP.yz,vec2(.9,.43)),dot(vP.yz,vec2(.43,-.9)))/1.35,cz=abs(fract(vec2(q.x+q.y,q.x-q.y)*.5)-.5);float zone=smoothstep(26.,24.,length((vP.yz-vec2(-70.,-55.))*vec2(1.,1.9)))*step(9.,abs(vP.x));float ck=smoothstep(.03,.12,min(cz.x,cz.y));diffuseColor.rgb*=mix(1.,.45+.62*ck,zone);roughnessFactor+=zone*.16-(1.-zone)*.08*mid;`
-      : name === 'dark' ? '' : `float edge=smoothstep(.42,.95,vWr.y+(mid-.5)*.45+(fine-.5)*.2);vec3 sp=vec3(vP.x*.5+vP.y*.5,vP.y*1.3-vP.z*.12,vP.z*.05+vP.x);float scr=smoothstep(.83,.9,vn(sp*vec3(7.,7.,1.6)))*smoothstep(.45,.7,big);
-          ${name === 'blue' ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.4,.4,.41),clamp(edge*.6+scr*.22+smoothstep(.62,.85,big*.6+mid*.4)*.1,0.,1.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.055,.03),smoothstep(.72,.35,ao)*smoothstep(.5,.75,mid)*.55);' : 'diffuseColor.rgb*=.78+.34*mid;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.4,.32,.26),smoothstep(.8,.3,ao)*.8);'}
-          roughnessFactor=clamp(roughnessFactor+(mid-.5)*.2+(fine-.5)*.1+scr*.16-edge*.05+(1.-ao)*.35,.12,1.);`}
+        ${name === 'wood' ? `float al=dot(vP.yz,vec2(.985,.17)),ac=dot(vP.yz,vec2(-.17,.985)),wv=ac*.32+vP.x*.12+vn(vec3(vP.x*.05,al*.035,ac*.09))*7.;float fig=.5+.5*sin(wv*2.1),gr=smoothstep(.15,.95,fig)*.7+.3*vn(vec3(vP.x*2.,al*.12,ac*2.4)),por=smoothstep(.72,.86,vn(vec3(vP.x*6.,al*.5,ac*6.5)));
+          diffuseColor.rgb*=mix(vec3(.38,.32,.28),vec3(1.5,1.32,1.1),gr);diffuseColor.rgb*=1.-por*.45;roughnessFactor+=por*.18;
+          vec2 dc=vec2(al+63.,ac+38.)/vec2(21.,9.5);float dm=abs(dc.x)+abs(dc.y),zone=(1.-smoothstep(.97,1.,dm))*step(8.,abs(vP.x)),line=smoothstep(.97,1.,dm)*(1.-smoothstep(1.06,1.09,dm))*step(8.,abs(vP.x));vec2 q=vec2(al*.55+ac,al*.55-ac)/1.5,cz=abs(fract(q)-.5);float pk=min(cz.x,cz.y);
+          diffuseColor.rgb*=mix(1.,.34+1.5*pk,zone)*(1.-line*.55);roughnessFactor+=zone*.2;`
+      : name === 'dark' ? '' : `float edge=smoothstep(.72,1.,vWr.y+(mid-.5)*.3)*ao,scr=smoothstep(.9,.94,vn(vec3(vP.y*3.+vP.x,vP.z*.14,vP.x*3.)))*smoothstep(.5,.75,big);
+          ${name === 'blue' ? 'diffuseColor.rgb*=.86+.28*big;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.24,.25),clamp(edge*.18+scr*.12,0.,1.));' : 'diffuseColor.rgb*=.9+.2*mid;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.5,.44,.38),smoothstep(.7,.25,ao)*.6);'}
+          roughnessFactor=clamp(roughnessFactor+(big-.5)*.09+(fine-.5)*.05+scr*.1+(1.-ao)*.25,.14,1.);`}
         diffuseColor.rgb*=mix(.25,1.,smoothstep(0.,.75,ao));`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular*=mix(.08,1.,ao);reflectedLight.indirectDiffuse*=ao;'); };
   M.customProgramCacheKey = () => 'gun' + name; return M;
@@ -23,7 +36,7 @@ export class Gun {
   static async load(env) {
     const ab = await (await fetch(new URL('../assets/gun.bin', import.meta.url))).arrayBuffer(), n = new DataView(ab).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), base = 4 + n, mats = {}, P = {};
     for (const i of info) { const g = new THREE.BufferGeometry(), at = (T, o, c) => new T(ab.slice(base + o, base + o + c * T.BYTES_PER_ELEMENT)); g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, i.pos, i.n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, i.nor, i.n * 4), 4, true)); g.setAttribute('wear', new THREE.BufferAttribute(at(Uint8Array, i.col, i.n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(at(i.wide ? Uint32Array : Uint16Array, i.idx, i.i), 1));
-      const m = mats[i.mat] ??= Object.assign(material(i.mat), { envMap: env, envMapIntensity: i.mat === 'wood' ? .35 : 1.05 }); (P[i.part] ??= []).push(new THREE.Mesh(g, m)); }
+      const m = mats[i.mat] ??= Object.assign(material(i.mat), { envMap: env, envMapIntensity: i.mat === 'wood' ? .4 : 2.3 }); (P[i.part] ??= []).push(new THREE.Mesh(g, m)); }
     return new Gun(P);
   }
   constructor(P) {
@@ -32,7 +45,7 @@ export class Gun {
     this.trigger = G(P.trigger, V(0, -.036, -.016)); this.hammer = G(P.hammer, V(0, -.018, -.035)); this.crane = G(P.crane, V(0, -.038, 0)); g.add(this.trigger, this.hammer, this.crane);
     this.cyl = G(P.cyl, V(0, AX, 0)); this.cyl.position.set(0, AX + .038, 0); this.crane.add(this.cyl);
     this.bores = Array.from({ length: 6 }, (_, i) => { const a = i * STEP, b = new THREE.Object3D(); b.position.set(.0118 * Math.sin(a), .0118 * Math.cos(a), 0); this.cyl.add(b); return b; });
-    this.round = new THREE.Group(); for (const m of [...P.case, ...P.slug]) { m.castShadow = true; this.round.add(m); } this.slug = P.slug[0]; this.chamber = -1; this.in = 0;
+    this.round = new THREE.Group(); for (const m of [...P.case, ...P.slug]) { m.castShadow = true; this.round.add(m); } this.slug = P.slug[0]; this.brass = P.case; this.chamber = -1; this.in = 0;
     this.muzzle = new THREE.Object3D(); this.muzzle.position.copy(MUZZLE); g.add(this.muzzle);
     const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), x = c.getContext('2d'), q = x.createRadialGradient(64, 64, 0, 64, 64, 62); q.addColorStop(0, '#fff'); q.addColorStop(.2, '#ffe39a'); q.addColorStop(.5, 'rgba(255,120,30,.5)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); x.translate(64, 64); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 9; i++) { x.rotate(.7); x.fillStyle = 'rgba(255,190,90,.35)'; x.fillRect(0, -2, 60, 4); }
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(.32, .32), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); this.flash.visible = false; this.light = new THREE.PointLight(0xffb35c, 0, 5, 1.6); this.muzzle.add(this.flash, this.light);

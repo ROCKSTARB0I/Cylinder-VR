@@ -36,18 +36,23 @@ export class Sound {
     const t = this.ctx.currentTime + .09, f = this.ears.frequency; f.cancelScheduledValues(t); f.setValueAtTime(20000, t); f.exponentialRampToValueAtTime(700 + 1800 * (1 - near), t + .05); f.setValueAtTime(700 + 1800 * (1 - near), t + 1.1); f.exponentialRampToValueAtTime(20000, t + 6.5);
     for (const [hz, g] of [[4150, .02], [6270, .009]]) { const o = this.ctx.createOscillator(), e = this.G(0, this.master); o.frequency.value = hz; o.connect(e); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g * near, t + .12); e.gain.exponentialRampToValueAtTime(1e-5, t + 7); o.start(t); o.stop(t + 7.1); }
   }
-  loop(name, gain, ...chain) { if (!this.buf[name]) return this.G(0); const s = this.ctx.createBufferSource(); s.buffer = this.buf[name][0]; s.loop = true; s.loopStart = LEAD; s.loopEnd = LEAD + this.loops[name]; const g = this.G(gain); let n = s; for (const x of [...chain, g]) { n.connect(x); n = x; } s.start(0, LEAD); return g; }
-  // Club next door: the wall only lets bass through; a little more leaks around the door; the door itself buzzes on the kicks.
-  ambience(door, lamp) {
-    const F = (type, f, q = .7) => { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
-    this.loop('room', .16).connect(this.dry);
-    this.loop('lamp', .05, F('highpass', 400)).connect(this.#pan(lamp, .4)).connect(this.dry);
-    const wall = this.loop('club', .5, F('lowpass', 105, .9), F('lowpass', 170)); wall.connect(this.dry);
-    const leak = this.loop('club', .13, F('highpass', 120), F('lowpass', 430), F('lowpass', 620)), p = this.#pan(door, 1.4); leak.connect(p).connect(this.dry); leak.connect(this.G(.5, this.wet));
-    this.club = { wall, leak };
+  loop(name, gain, ...chain) { if (!this.buf[name]) return this.G(0); const s = this.ctx.createBufferSource(); s.buffer = this.buf[name][0]; s.loop = true; s.loopStart = LEAD; s.loopEnd = LEAD + this.loops[name]; const g = this.G(gain); let n = s; for (const x of [...chain, g]) { n.connect(x); n = x; } s.start(0, LEAD); g.src = s; return g; }
+  // The music is one record heard three ways: through the wall, leaking round the door, and out loud when you are in the club.
+  ambience(door, lamp, speakers) {
+    this.loop('room', .16).connect(this.dry); this.loop('lamp', .05, this.F('highpass', 400)).connect(this.#pan(lamp, .4)).connect(this.dry); this.spots = { door, speakers }; this.playing ??= 'club'; this.music(this.playing);
   }
+  F(type, f, q = .7) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
+  music(name) {
+    this.playing = name; if (!this.spots) return; for (const g of Object.values(this.club || {})) { g.src?.stop(); g.disconnect(); } const F = this.F.bind(this);
+    const wall = this.loop(name, 0, F('lowpass', 105, .9), F('lowpass', 170)); wall.connect(this.dry);
+    const leak = this.loop(name, 0, F('highpass', 120), F('lowpass', 430), F('lowpass', 620)); leak.connect(this.#pan(this.spots.door, 1.4)).connect(this.dry); leak.connect(this.G(.5, this.wet));
+    const loud = this.loop(name, 0); for (const p of this.spots.speakers) loud.connect(this.#pan(p, 2.2)).connect(this.dry); loud.connect(this.G(.25, this.wet)); this.t0 = this.ctx.currentTime; this.club = { wall, leak, loud }; this.mix(.05);
+  }
+  beat() { if (!this.t0) return 0; const b = { club: 126, slow: 82, dirty: 138 }[this.playing]; return (this.ctx.currentTime - this.t0) * b / 60 % 1; }
+  inClub(on) { if (this.out === on) return; this.out = on; this.mix(.5); }
+  mix(s) { if (!this.club) return; const t = this.ctx.currentTime, x = this.tense || 0; this.club.wall.gain.setTargetAtTime(this.out ? 0 : .5 - .28 * x, t, s); this.club.leak.gain.setTargetAtTime(this.out ? 0 : .13 - .08 * x, t, s); this.club.loud.gain.setTargetAtTime(this.out ? .2 : 0, t, s); }
   // tension: the club sinks away and your own heart comes up
-  tension(x) { const t = this.ctx.currentTime; this.club?.wall.gain.setTargetAtTime(.5 - .28 * x, t, .8); this.club?.leak.gain.setTargetAtTime(.13 - .08 * x, t, .8); }
+  tension(x) { this.tense = x; this.mix(.8); }
   voiceOut(id) { const input = this.G(1.5), p = this.#pan({ x: 0, y: 1.2, z: 0 }, 1); input.connect(p).connect(this.dry); input.connect(this.G(.22, this.wet)); (this.mouths ??= new Map()).set(id, p); return { input, close: () => { input.disconnect(); p.disconnect(); this.mouths.delete(id); } }; }
   mouth(id, pos) { const p = this.mouths?.get(id); if (p) this.move(p, pos); }
 }

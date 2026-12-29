@@ -1,6 +1,6 @@
 // Loads a cast member and brings them to life in a chair: breathing, blinking, looking about, reaching, flinching, dying.
 import * as THREE from 'three';
-import { who } from './cast.js';
+import { who } from './cast.js'; import { Hand, handsOnly } from './hands.js'; import { gunShape, WRIST, gripAim } from './gun.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), files = new Map();
 const T = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, C = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 // Small reader for our own .glb files (made by tools/build_cast.py)
@@ -38,9 +38,13 @@ export class Person {
     this.b = Object.fromEntries(skin.joints.map(i => [nodes[i].name, objs[i]])); g.updateMatrixWorld(true);
     const sk = new THREE.Skeleton(skin.joints.map(i => objs[i]), skin.joints.map((_, k) => new THREE.Matrix4().fromArray(d.inv, k * 16)));
     this.meshes = nodes.filter(n => n.mesh !== undefined).map(n => { const q = d.geos[n.mesh], m = new THREE.SkinnedMesh(q.g, q.mat); m.name = n.name; m.frustumCulled = false; m.castShadow = !/Eyes|Lashes|Brows|Teeth|Under|Tongue/.test(n.name); m.receiveShadow = true; if (q.names) { m.morphTargetInfluences = q.names.map(() => 0); this.face = m; this.morph = Object.fromEntries(q.names.map((x, i) => [x, i])); } g.add(m); m.bind(sk, new THREE.Matrix4()); return m; });
+    this.hd2 = { l: new Hand(this.b, 'l'), r: new Hand(this.b, 'r') }; this.floor = null;
     this.rest = Object.values(this.b).map(b => [b, b.quaternion.clone(), b.position.clone()]); this.hipY = V().setFromMatrixPosition(this.b.pelvis.matrixWorld).y;
     this.t = Math.random() * 50; this.blink = 2; this.gaze = V(0, 1, .6); this.want = this.gaze.clone(); this.next = 0; this.fear = 0; this.talk = 0; this.flinch = 0; this.dead = 0; this.alive = true; this.grab = 0; this.hands = null; this.head = null; this.kick = V(); this.lift = 0; this.nod = 0; this.shift = V(); this.sv = V(); this.handAt = [null, null]; this.hold = {}; this.tense = 0; this.follow = null; this.sway = [0, 1, 2, 3, 4, 5].map(() => Math.random() * 99); this.act = null; this.actAt = 3 + Math.random() * 8; this.style = [Math.random(), Math.random()];
   }
+  // fit both hands to the revolver ahead of time, so nothing is worked out in the middle of a game
+  prepare() { for (const s of ['l', 'r']) for (const n of [0, 1]) this.hd2[s].solve('gun' + n, gunShape, WRIST(s), gripAim(s, n)); }
+  onlyHands(on) { if (on && !this.cut) { const m = this.meshes.find(m => /^Body/.test(m.name)); this.cut = handsOnly(m); this.group.add(this.cut); } if (this.cut) this.cut.visible = on; this.handsOn = on; for (const m of this.meshes) if (on) m.visible = false; else if (!/Teeth|Tongue|Shoes/.test(m.name)) m.visible = true; }
   headPos(v = V()) { return v.setFromMatrixPosition(this.b.head.matrixWorld).add(a1.set(0, .075, 0)); }
   die(dir) { this.alive = false; this.dead = 1e-4; this.kick.copy(dir); this.fall = Math.random() < .7 ? 1 : -1; }
   revive() { this.alive = true; this.dead = 0; }
@@ -51,11 +55,6 @@ export class Person {
     // share the twist with the forearm, the way a real wrist does
     let ang = Math.atan2(V().crossVectors(a, b).dot(ax), a.dot(b)); const lo = B['lowerarm_' + s], la = V().setFromMatrixPosition(h.matrixWorld).sub(V().setFromMatrixPosition(lo.matrixWorld)).normalize(), k = Math.max(-1.1, Math.min(1.1, ang * .5)); const keep = wq(h, new THREE.Quaternion()); turn(lo, q1.setFromAxisAngle(la, k)); const now = wq(h, new THREE.Quaternion()); turn(h, keep.multiply(now.invert())); turn(h, q1.setFromAxisAngle(ax, ang));
   }
-  curl(s, idx, rest, thumb) {
-    const B = this.b, k = s === 'r' ? 1 : -1, ax = () => V().setFromMatrixPosition(B['index_01_' + s].matrixWorld).sub(V().setFromMatrixPosition(B['pinky_01_' + s].matrixWorld)).normalize().multiplyScalar(k);
-    ['index', 'middle', 'ring', 'pinky'].forEach((f, i) => { const c = (i ? rest * (1 + i * .05) : idx), A = ax(); for (const n of [1, 2, 3]) turn(B[`${f}_0${n}_${s}`], q2.setFromAxisAngle(A, c * [0, .95, 1.25, .8][n])); });
-    if (B['thumb_02_' + s]) { const f = V().setFromMatrixPosition(B['middle_01_' + s].matrixWorld).sub(V().setFromMatrixPosition(B['hand_' + s].matrixWorld)).normalize(); turn(B['thumb_01_' + s], q2.setFromAxisAngle(f, -k * thumb * .35)); for (const n of [2, 3]) turn(B[`thumb_0${n}_${s}`], q2.setFromAxisAngle(ax().multiplyScalar(k).cross(f).normalize(), -thumb * .55)); }
-  }
   // seat space: +z is toward the table, y is up from the floor.
   // hold: {r:{p,f,u,c:[index,rest,thumb]}, l:{…}} world-space hand targets; anything not given rests on the table
   update(dt, { target = null, hold = {}, tense = 0, still = false } = {}) {
@@ -64,19 +63,20 @@ export class Person {
     // posture: now and then people shift their weight, lean in or sit back. A spring makes the body carry on a little past the mark.
     if (this.alive && !still && (this.actAt -= dt) < 0) { this.actAt = 5 + Math.random() * 9 / (1 + this.fear); this.want2 = V((Math.random() - .5) * .16, (Math.random() - .4) * .16, (Math.random() - .5) * .22); if (Math.random() < .4 && !hold.r && !hold.l) this.act = { k: Math.random() < .5 ? 'face' : 'rub', s: Math.random() < .5 ? 'l' : 'r', t: 0, L: 2.2 + Math.random() * 1.4 }; }
     if (this.want2) { this.sv.addScaledVector(a1.copy(this.want2).sub(this.shift), dt * 26).multiplyScalar(Math.exp(-dt * 7)); this.shift.addScaledVector(this.sv, dt); }
-    B.Root.position.y += .52 + this.lift - this.hipY; g.updateMatrixWorld(true); const W = wq(g, new THREE.Quaternion()), dir = (x, y, z) => V(x, y, z).applyQuaternion(W).normalize(), X = dir(1, 0, 0), Y = dir(0, 1, 0), Z = dir(0, 0, 1), fo = this.follow, sh = fo ? (this.fs ??= V()).lerp(a2.set(-fo.x / .42, fo.z / .5 - (still ? .09 : 0), 0), still ? 1 : 1 - Math.exp(-dt * 14)).clone() : still ? V(0, -.09, 0) : this.shift;
+    const up = !!this.stand; B.Root.position.y += up ? this.lift : .52 + this.lift - this.hipY; this.pace = (this.pace || 0) + ((this.walk || 0) - (this.pace || 0)) * Math.min(1, dt * 8); this.step = (this.step || 0) + dt * 7.4 * Math.min(1, this.pace * 2); g.updateMatrixWorld(true); const W = wq(g, new THREE.Quaternion()), dir = (x, y, z) => V(x, y, z).applyQuaternion(W).normalize(), X = dir(1, 0, 0), Y = dir(0, 1, 0), Z = dir(0, 0, 1), fo = this.follow, sh = fo ? (this.fs ??= V()).lerp(a2.set(-fo.x / .42, fo.z / .5 - (still ? .09 : 0), 0), still ? 1 : 1 - Math.exp(-dt * 14)).clone() : still ? V(0, -.09, 0) : this.shift;
     const R = (b, ax, a) => turn(b, q2.setFromAxisAngle(ax, a)), rate = 1.35 + this.fear * 2.2; this.bp = (this.bp || 0) + dt * rate; const bs = Math.sin(this.bp), breath = this.alive ? (bs > 0 ? bs ** .8 : -((-bs) ** 1.3)) * (.011 + this.fear * .017) : 0;
-    const lean = this.alive ? .13 + (still ? 0 : this.style[0] * .08 + N(0, .21) * .018 - this.flinch * .2) + sh.y + tense * .05 : .12 - snap * .5 + slump * (this.fall > 0 ? .98 : -.42) + settle + twitch * .03;
+    const lean = this.alive ? (up ? .02 : .13) + (still ? 0 : this.style[0] * .08 + N(0, .21) * .018 - this.flinch * .2) + sh.y + tense * .05 : .12 - snap * .5 + slump * (this.fall > 0 ? .98 : -.42) + settle + twitch * .03;
     R(B.spine_01, X, lean * .4); R(B.spine_02, X, lean * .35 - breath); R(B.spine_03, X, lean * .3 + breath * .7); R(B.spine_01, Z, sh.x * .6); R(B.spine_03, Z, -sh.x * .45 + (still ? 0 : N(1, .17) * .012)); R(B.spine_02, Y, sh.z * .5); if (D) R(B.spine_02, Z, slump * .16 * (this.style[1] - .5) * 3 + twitch * .04);
     for (const s of ['l', 'r']) R(B['clavicle_' + s], Z, (s === 'l' ? 1 : -1) * (this.alive ? this.fear * .09 + breath * .8 + this.flinch * .22 + tense * .07 : -slump * .1));
     const goal = {};
     for (const [s, k] of [['l', 1], ['r', -1]]) {
       const i = s === 'l' ? 0 : 1, tap = !still && this.fear > .3 ? Math.max(0, Math.sin(t * 17 + k)) * (this.fear - .3) * .02 * (N(5, .5) > .1 ? 1 : 0) : 0;
-      point(B['thigh_' + s], B['calf_' + s], dir(k * .2, -.09 - this.lift * .8, 1)); point(B['calf_' + s], B['foot_' + s], dir(k * .05, -1, -.12 + this.style[1] * .25)); point(B['foot_' + s], B['ball_' + s], dir(k * .15, -.32 + tap * 6, 1));
+      if (up) { const w = Math.min(1, this.pace), a = Math.sin(this.step + (k > 0 ? 0 : Math.PI)) * .42 * w, kn = Math.max(0, Math.cos(this.step + (k > 0 ? 0 : Math.PI))) * .75 * w; point(B['thigh_' + s], B['calf_' + s], dir(k * .06, -1, a)); point(B['calf_' + s], B['foot_' + s], dir(k * .02, -1, a - kn - .03)); } else {
+      point(B['thigh_' + s], B['calf_' + s], dir(k * .2, -.09 - this.lift * .8, 1)); point(B['calf_' + s], B['foot_' + s], dir(k * .05, -1, -.12 + this.style[1] * .25)); point(B['foot_' + s], B['ball_' + s], dir(k * .15, -.32 + tap * 6, 1)); }
       // where this hand wants to be
-      let G = { p: g.localToWorld(V(k * (.19 + this.style[0] * .05) + sh.z * .2 + N(2 + i, .19) * .012, .795, .43 + sh.y * .25 + N(4 - i, .23) * .012)), f: dir(-k * (.34 + this.style[1] * .3), -.03, 1), u: X.clone().multiplyScalar(-k), c: [.16 + this.fear * .3, .24 + this.fear * .35, .2] };
+      let G = { p: g.localToWorld(V(k * (.19 + this.style[0] * .05) + sh.z * .2 + N(2 + i, .19) * .012, .8, .43 + sh.y * .25 + N(4 - i, .23) * .012)), f: dir(-k * (.34 + this.style[1] * .3), -.03, 1), u: X.clone().multiplyScalar(-k), c: [.12 + this.fear * .3 + this.style[0] * .08, .17 + this.fear * .35 + this.style[1] * .1, .18] }; if (up) { G.p = g.localToWorld(V(k * .27 + N(2 + i, .19) * .01, .86 + this.lift, .07 + Math.sin(this.step + (k > 0 ? Math.PI : 0)) * .16 * Math.min(1, this.pace))); G.f = dir(k * .06, -1, .1); G.u = dir(-k * .15, .1, 1); G.c = [.3, .42, .25]; }
       const A = this.act; if (A && A.s === s && this.alive) { const w = ease(Math.min(1, A.t / .6)) * ease(Math.min(1, (A.L - A.t) / .6)); const to = A.k === 'face' ? { p: this.headPos(V()).add(dir(k * .035, -.115, .115).multiplyScalar(.165)), f: dir(-k * .55, .75, -.25), u: dir(-k * .2, .2, 1) } : { p: g.localToWorld(V(-k * .06, .83, .47 + Math.sin(A.t * 9) * .012)), f: dir(-k, -.02, .55), u: dir(0, .25, 1).applyAxisAngle(Y, 0) }; G.p.lerp(to.p, w); G.f.lerp(to.f, w); G.u.lerp(to.u, w); G.c = G.c.map((c, n) => c + ((n ? .55 : .4) - c) * w); }
-      const own = hold[s]; if (own && this.alive) G = { p: own.p.clone(), f: own.f.clone(), u: own.u.clone(), c: own.c || [.4, .5, .3], own: true, snap: own.snap };
+      const own = hold[s]; if (own && this.alive) G = { p: own.m ? own.m.clone().addScaledVector(own.f, -this.hd2[s].len) : own.p.clone(), f: own.f.clone(), u: own.u.clone(), c: own.c || [.4, .5, .3], g: own.g, own: true, snap: own.snap };
       if (D) { const f = this.fall > 0; G.p = g.localToWorld(f ? V(k * .36, .79, .5) : V(k * .31, .44, .02)); G.p.y += twitch * .05; G.f = f ? dir(-k * .2, -.05, 1) : dir(0, -1, .1); G.u = f ? X.clone().multiplyScalar(-k) : Z.clone(); G.c = [.35, .42 + twitch, .3]; }
       else if (!own && this.flinch > .02) { G.p.lerp(g.localToWorld(V(k * .15, 1.2 + this.lift, .3)), Math.min(1, this.flinch * 1.1)); G.f.lerp(dir(-k * .4, .9, .2), this.flinch); G.u.lerp(dir(-k * .3, .3, -1), this.flinch); G.c = [.2, .25, .2]; }
       if (!still && this.alive) { const tr = this.fear * .0022 + tense * .0028; G.p.add(a1.set(Math.sin(t * 61 + i) * tr, Math.sin(t * 53 + i * 2) * tr, Math.sin(t * 67) * tr)); }
@@ -84,7 +84,9 @@ export class Person {
       const H = this.handAt[i] ??= { p: G.p.clone(), v: V(), f: G.f.clone(), u: G.u.clone(), c: [...G.c] };
       if (G.snap) { H.p.copy(G.p); H.v.set(0, 0, 0); H.f.copy(G.f); H.u.copy(G.u); H.c = [...G.c]; } else { const st = D ? 60 : this.flinch > .1 && !own ? 260 : own ? 120 : 46, far = H.p.distanceTo(G.p), n = Math.max(1, Math.ceil(dt / .012)), q = dt / n; for (let z = 0; z < n; z++) { a2.copy(G.p).sub(H.p).multiplyScalar(st).addScaledVector(H.v, -2 * Math.sqrt(st) * .92); if (far > .12 && !D) a2.y += Math.min(3.2, far * 7); H.v.addScaledVector(a2, q); H.p.addScaledVector(H.v, q); } const e = 1 - Math.exp(-dt * (own ? 11 : 7)); H.f.lerp(G.f, e).normalize(); H.u.lerp(G.u, e).normalize(); H.c = H.c.map((c, z) => c + (G.c[z] - c) * e); }
       goal[s] = H;
-      reach(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], H.p, dir(k * .8, -.75, -.4)); this.aimHand(s, H.f, H.u); this.curl(s, H.c[0], H.c[1], H.c[2]); }
+      reach(B['upperarm_' + s], B['lowerarm_' + s], B['hand_' + s], H.p, dir(k * .8, -.75, -.4)); this.aimHand(s, H.f, H.u); {
+        const hd = this.hd2[s], on = G.g !== undefined && this.alive; H.g = (H.g || 0) + ((on ? 1 : 0) - (H.g || 0)) * (G.snap ? 1 : 1 - Math.exp(-dt * 13)); if (on) H.sq = G.g; let grip = null; if (H.g > .002) { const a = hd.solve('gun0', gunShape, WRIST(s), gripAim(s, 0)), b = hd.solve('gun1', gunShape, WRIST(s), gripAim(s, 1)), k = Math.min(1, H.sq || 0); grip = { ...a, index: a.index.map((x, n) => x + (b.index[n] - x) * k) }; }
+        hd.pose(H.c, grip, H.g); if (!on && this.floor) hd.above(this.floor.y, p => p.x * p.x + p.z * p.z < this.floor.r * this.floor.r && p.y > this.floor.y - .06); } }
     if (this.act && (this.act.t += dt) > this.act.L) this.act = null;
     // eyes move first, then the head follows, and the chest a little after that
     if (this.alive) { if (t > this.next) { this.next = t + .7 + Math.random() * 2.6; const r = Math.random(); this.want.copy(target && r < .74 ? target : g.localToWorld(V((Math.random() - .5) * 1.5, r < .85 ? .8 : 1.15, 1))); if (Math.random() < .3) this.blink = Math.min(this.blink, .02); } this.gaze.lerp(this.want, 1 - Math.exp(-dt * 24)); this.hg ??= this.gaze.clone(); this.hv ??= V(); this.hv.addScaledVector(a1.copy(this.gaze).sub(this.hg), dt * 42).multiplyScalar(Math.exp(-dt * 10.5)); this.hg.addScaledVector(this.hv, dt);
@@ -94,6 +96,6 @@ export class Person {
     // the mouth opens fast on each syllable and closes softer, so voice chat reads as speech
     this.jaw = (this.jaw || 0) + (this.talk - (this.jaw || 0)) * (1 - Math.exp(-dt * (this.talk > (this.jaw || 0) ? 34 : 15)));
     const m = this.face.morphTargetInfluences, S = (n, v) => { m[this.morph[n]] = v; }; S('blink', this.alive ? Math.max(tense > .6 ? (tense - .6) * 1.6 : 0, this.blink < 0 ? Math.sin(-this.blink / .14 * Math.PI) : 0) * (1 - this.flinch) : slump * .45); S('jaw', this.alive ? Math.min(.85, this.jaw * .85 + this.fear * .05 * (1 + Math.sin(this.bp)) + this.flinch * .3) : .16 + slump * .3); S('fear', this.alive ? Math.min(1, this.fear * 1.1) * (1 - this.flinch) : 0); S('flinch', this.alive ? Math.min(1, this.flinch * 1.2 + Math.max(0, tense - .5) * .7) : 0); S('smirk', Math.min(1, (this.smirk || 0) + (this.alive ? this.jaw * .18 * Math.max(0, Math.sin(t * 9)) : 0)));
-    for (const q of this.meshes) if (/Teeth|Tongue/.test(q.name)) q.visible = !this.headless && (this.dead > 0 || this.jaw > .08 || this.fear > .3); else if (/Shoes/.test(q.name)) q.visible = !Person.light; if (this.headless) B.head.scale.setScalar(.0001); g.updateMatrixWorld(true);
+    if (!this.handsOn) for (const q of this.meshes) if (/Teeth|Tongue/.test(q.name)) q.visible = !this.headless && (this.dead > 0 || this.jaw > .08 || this.fear > .3); else if (/Shoes/.test(q.name)) q.visible = !Person.light; if (this.headless) B.head.scale.setScalar(.0001); g.updateMatrixWorld(true);
   }
 }

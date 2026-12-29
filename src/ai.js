@@ -5,7 +5,7 @@ export class AI {
   // Returns the next action for the active computer player, or null while it is still thinking.
   think(v, now) {
     const p = v.players[v.turn];
-    if (!p?.ai || !p.alive || v.moving || !['configure', 'spin', 'turn'].includes(v.phase)) return null;
+    if (!p?.ai || !p.alive || v.moving || !['configure', 'spin', 'respin', 'turn'].includes(v.phase)) return null;
     const who = persona(p.look), key = v.seq + ':' + p.id, r = this.rand;
     if (key !== this.key) {                                                                  // times leave room for hands to actually do each thing
       this.key = key; const scared = 1 - who.nerve;
