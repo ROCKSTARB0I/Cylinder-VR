@@ -14,7 +14,7 @@ export function gunShape(m) {
 export const SEAT = { u: V(0, .965, .262), mid: -.0705, back: V(0, -.0235, -.0535), yaw: .2, deep: .37 };
 export const gripAim = (s, n) => { const k = s === 'r' ? 1 : -1; return { index: V(k * .001, -.0465, n ? -.0135 : -.0045), thumb: V(k * .0165, -.036, -.034) }; };
 export const GRIP = V(0, -.058, -.052), MUZZLE = V(0, 0, .144);
-const steel = { blue: [0x3a414d, .27, 1], worn: [0x55575b, .3, 1], brass: [0xb98236, .24, 1], lead: [0x5f5a55, .55, .8], wood: [0x3a170a, .46, 0], dark: [0x040404, 1, 0] };
+const steel = { blue: [0x59626f, .3, 1], worn: [0x55575b, .3, 1], brass: [0xb98236, .24, 1], lead: [0x5f5a55, .55, .8], wood: [0x3a170a, .46, 0], dark: [0x040404, 1, 0] };
 function material(name) {
   const [c, r, m] = steel[name], M = new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: m, specularIntensity: name === 'wood' ? .5 : 1 }); M.name = name;
   M.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wear;varying vec3 vP;varying vec2 vWr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position*1000.;vWr=wear.xy;');
@@ -37,7 +37,7 @@ export class Gun {
   static async load(env) {
     const ab = await (await fetch(new URL('../assets/gun.bin', import.meta.url))).arrayBuffer(), n = new DataView(ab).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), base = 4 + n, mats = {}, P = {};
     for (const i of info) { const g = new THREE.BufferGeometry(), at = (T, o, c) => new T(ab.slice(base + o, base + o + c * T.BYTES_PER_ELEMENT)); g.setAttribute('position', new THREE.BufferAttribute(at(Float32Array, i.pos, i.n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, i.nor, i.n * 4), 4, true)); g.setAttribute('wear', new THREE.BufferAttribute(at(Uint8Array, i.col, i.n * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(at(i.wide ? Uint32Array : Uint16Array, i.idx, i.i), 1));
-      const m = mats[i.mat] ??= Object.assign(material(i.mat), { envMap: env, envMapIntensity: i.mat === 'wood' ? .4 : 2.3 }); (P[i.part] ??= []).push(new THREE.Mesh(g, m)); }
+      const m = mats[i.mat] ??= Object.assign(material(i.mat), { envMap: env, envMapIntensity: i.mat === 'wood' ? .55 : i.mat === 'blue' ? 3.6 : 2.3 }); (P[i.part] ??= []).push(new THREE.Mesh(g, m)); }
     return new Gun(P);
   }
   constructor(P) {

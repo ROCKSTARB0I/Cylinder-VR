@@ -35,6 +35,7 @@ rec = dict(id=man['id'], title=man['title'], engine=app['engine'], app=app['buil
 json.dump(rec, open(f'{out}/ruffdogs-game.json', 'w'), indent=1)
 print(f'{len(files)} files, {size/1e6:.1f} MB, Windows x64, engine {app["engine"]}')
 P
+python3 tools/brand_exe.py "$OUT/CylinderOfDoubtVR.exe" icon-512.png "Cylinder VR" "$(python3 -c 'import json; print(json.load(open("launcher/ruffdogs.manifest.json"))["version"])')"
 echo "Built: $PWD/$OUT"
 if [ "${1:-}" = --install ]; then
   D="$LIB/Cylinder VR"; mkdir -p "$D"

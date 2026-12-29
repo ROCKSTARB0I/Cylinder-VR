@@ -78,7 +78,7 @@ export class Gore {
   addBody(root) {
     const b = { root, meshes: [], n: 0, u: { wP: { value: Array.from({ length: MAXW }, () => new THREE.Vector4(0, -99, 0, 0)) }, wD: { value: Array.from({ length: MAXW }, () => V(0, 0, 1)) }, wT: { value: Array(MAXW).fill(0) }, spA: { value: 0 }, spD: { value: V(0, 0, 1) }, cut: { value: new THREE.Vector4(0, 9, 0, 0) } }, bleed: [] };
     root.traverse(m => { if (!m.isSkinnedMesh) return; b.meshes.push(m); const name = m.name, skin = /^Body/.test(name), hard = /Eyes|Teeth/.test(name);
-      m.material = m.material.clone(); m.material.onBeforeCompile = sh => { Object.assign(sh.uniforms, b.u);
+      const was = m.material.userData.look && m.material.onBeforeCompile, kind = m.material.userData.look || ''; m.material = m.material.clone(); m.material.onBeforeCompile = sh => { was && was(sh); Object.assign(sh.uniforms, b.u);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest,vRN;uniform vec4 wP[${MAXW}],cut;uniform vec3 wD[${MAXW}];`).replace('#include <begin_vertex>', `#include <begin_vertex>
           vRest=position;vRN=normal;if(cut.w>0.)transformed.x+=sign(position.x)*cut.w*smoothstep(cut.y-.01,cut.y+.12,position.y)*smoothstep(.0,.004,abs(position.x));for(int i=0;i<${MAXW};i++){float d=distance(position,wP[i].xyz)/max(wP[i].w,1e-4);if(d<1.){float k=1.-d*d;transformed+=wD[i]*wP[i].w*(${skin ? '.2' : hard ? '.3' : '.22'}*k*k-.16*smoothstep(1.,.75,d)*smoothstep(.5,.75,d));}}`);
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest,vRN;uniform vec4 wP[${MAXW}],cut;uniform vec3 wD[${MAXW}];uniform float wT[${MAXW}],spA;uniform vec3 spD;${NOISE}`)
@@ -91,7 +91,7 @@ export class Gore {
             float x=length(q.xz-wD[i].xz*dot(q.xz,wD[i].xz)*.4),lane=vn(vec3(vRest.x*85.+vn(vRest*30.)*1.6,float(i)*3.,vRest.z*85.)),len=wT[i]*(.1+.55*lane);float run=step(q.y,r*.6)*smoothstep(-len,-len+.03,q.y)*smoothstep(r*1.15+.012,r*.75,x+(.5-vn(vec3(q.x*160.,q.y*7.,q.z*160.)))*r*1.1);
             float t=max(max(spray*.55,run*.8),smoothstep(1.75,1.05,d+n*.5));if(t>.02){diffuseColor.rgb=mix(diffuseColor.rgb,bloodCol(t,0.),min(1.,t*1.5)*.96);roughnessFactor=mix(roughnessFactor,.13,min(1.,t*1.4));normal=normalize(normal+(n2-.5)*.35*t);}
             ${skin ? `float w=1.-smoothstep(.82,1.02,d+(n-.5)*.42);if(w>0.){float dp=1.-d;vec3 fl=mix(vec3(.62,.36,.17),vec3(.34,.028,.02),smoothstep(.06,.22,dp+(n2-.5)*.2));fl=mix(fl,vec3(.6,.5,.38),smoothstep(.62,.7,n)*smoothstep(.2,.4,dp)*(1.-smoothstep(.55,.7,dp)));fl=mix(fl,vec3(.05,.002,.002),smoothstep(.45,.9,dp+(n-.5)*.4));diffuseColor.rgb=mix(diffuseColor.rgb,fl,w);roughnessFactor=mix(roughnessFactor,.14,w);normal=normalize(normal+vec3(n-.5,n2-.5,0.)*1.5*w);}` : ''}}`); };
-      m.material.customProgramCacheKey = () => 'cylBody' + (skin ? 1 : hard ? 2 : 0); });
+      m.material.customProgramCacheKey = () => 'cylBody' + kind + (skin ? 1 : hard ? 2 : 0); });
     this.bodies.push(b); return b;
   }
   // Cut a wound at a world point. bone = the bone it belongs to, dir = the way the bullet travelled.

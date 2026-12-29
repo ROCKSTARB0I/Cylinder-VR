@@ -55,5 +55,10 @@ export class Voice {
     m.a.getFloatTimeDomainData(m.d); let s = 0; for (const x of m.d) s += x * x;
     return Math.min(1, Math.sqrt(s / 512) * 7);
   }
+  // -1 round lips (low, "oo") … 1 wide lips (bright, "ee", "s"): how often the wave crosses zero tells them apart
+  shape(id) {
+    const m = id === this.net.id ? (this.muted ? null : this.mine) : this.peers.get(id)?.meter; if (!m) return 0;
+    let n = 0; for (let i = 1; i < 512; i++) if (m.d[i] * m.d[i - 1] < 0) n++; const hz = n / 2 * this.audio.ctx.sampleRate / 512; return Math.max(-1, Math.min(1, Math.log2(Math.max(80, hz) / 750) / 1.3));
+  }
   close() { for (const id of [...this.peers.keys()]) this.#drop(id); this.track?.stop(); this.track = this.mine = null; }
 }
