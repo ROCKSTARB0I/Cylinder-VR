@@ -55,7 +55,16 @@ export const ONE = {
     add(o, struck(FRAME, r, { len: .3 }), t0 + .012, .25); for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i] * 1.15); return o; },
   splat: r => { const o = buf(.9); add(o, env(bq(noise(.14, r), 'lp', s => 5200 * Math.exp(-s * 28) + 260), s => Math.exp(-s * 34)), 0, 1.5); add(o, struck([[74, .1, 1], [131, .06, .6]], r, { len: .15, crunch: 0 }), 0, .8); add(o, wet(.8, r, 95), .012, 1); for (let i = 0; i < 26; i++) add(o, env(bq(noise(.02, r), 'bp', 900 + r() * 3600, 1.4), s => Math.exp(-s * 260)), .05 + .55 * r() ** 1.6, .5 * (.3 + r())); return o; },
   bone: r => { const o = buf(.25); for (let i = 0; i < 7; i++) add(o, struck([[900 + r() * 700, .014, .6], [2100 + r() * 1500, .01, .5]], r, { len: .04, crunch: 1 }), i ? .1 * r() : 0, i ? .3 + r() * .4 : 1); return o; },
-  drip: r => { const o = buf(.16); add(o, struck([[330 + r() * 90, .02, .5]], r, { len: .04, crunch: .25 }), 0, .4); add(o, drop(r, 900 + r() * 900, .6), .006); return o; },
+  // guts shifting and spilling: thick wet flesh pulled apart, air sucked through it, fat slow bubbles, then a heavy slop. Every take is put together differently.
+  gut: r => {
+    const L = .55 + r() * .75, o = buf(L + .35), n = 2 + Math.floor(r() * 3); let t = .01;
+    for (let k = 0; k < n; k++) { const d = .1 + r() * .24, a = 240 + r() * 260, b = 500 + r() * 900, up = r() < .5, w = 11 + r() * 22, ph = r() * 6, g = .6 + r() * .6, e = s => bump(d)(s) * (.45 + .55 * Math.sin(s * w * TAU + ph) ** 2);
+      const f = s => { const u = Math.min(1, s / d); return a + (b - a) * (up ? u * u : (1 - u) ** 2) + 70 * Math.sin(s * w * 9); };
+      add(o, env(bq(noise(d, r), 'bp', f, 3.4), e), t, 2.6 * g); add(o, env(bq(noise(d, r), 'bp', s => f(s) * 2.3, 2.6), e), t, .8 * g); add(o, env(bq(noise(d, r), 'lp', 210), bump(d)), t, 1.5 * g);
+      if (r() < .6) add(o, drop(r, 130 + r() * 170, .9), t + d * .85); t += d * (.55 + r() * .7); if (t > L - .2) break; }
+    add(o, wet(L * .9, r, 16 + r() * 22, 140, 620), .03, .8);
+    const at = Math.min(t, L - .05); add(o, env(bq(noise(.13, r), 'lp', s => 900 * Math.exp(-s * 24) + 160), s => (1 - Math.exp(-s * 500)) * Math.exp(-s * 26)), at, 1.6 + r()); add(o, struck([[62 + r() * 26, .09, 1]], r, { len: .14, crunch: 0, soft: .004 }), at, .5);
+    return bq(o, 'lp', 3400); },
   gurgle: r => { const o = add(buf(2.2), wet(2, r, 42, 170, 900)); return add(o, env(bq(noise(2.2, r), 'bp', s => 520 + 180 * Math.sin(s * 9), 2), s => Math.max(0, Math.sin(s * 5.2)) * Math.exp(-s * 1.3)), 0, .5); },
   thud: r => { const o = buf(.9); add(o, struck(WOOD, r, { len: .4, crunch: .25, soft: .002 }), 0, 1.3); add(o, env(bq(noise(.2, r), 'lp', 330), s => Math.exp(-s * 24)), 0, 1.6); add(o, struck(WOOD, r, { len: .3, crunch: .1, soft: .003 }), .13, .5); for (let i = 0; i < 5; i++) add(o, struck([[2400 + r() * 2200, .1, .3], [6100 + r() * 900, .08, .2]], r, { len: .14 }), .02 + r() * .22, .1); return o; },
   creak: r => { const o = buf(.8); let t = 0; while (t < .7) { add(o, struck([[310, .02, .5], [690, .018, .5], [1240, .012, .3]], r, { len: .03, crunch: .2 }), t, .16 * Math.sin(Math.PI * t / .7) * (.5 + r())); t += .007 + .012 * r() + t * .01; } return o; },
@@ -80,7 +89,7 @@ export const ONE = {
   slide: r => add(env(bq(noise(.75, r), 'bp', s => 900 + 500 * Math.sin(s * 7), .8), s => Math.sin(Math.min(1, s / .7) * Math.PI) ** .7), struck([[410, .05, .5], [1700, .03, .4]], r, { len: .12 }), .66, .5),
 };
 // Which sounds have several takes, so nothing repeats exactly
-export const TAKES = { click: 6, hammerFall: 3, load: 4, drip: 6, splat: 3, creak: 4, brass: 3, cloth: 3, glass: 3, clink: 3, dart: 3, step: 4, set: 2, breathIn: 3, breathOut: 3, thud: 2 };
+export const TAKES = { click: 6, hammerFall: 3, load: 4, gut: 10, splat: 3, creak: 4, brass: 3, cloth: 3, glass: 3, clink: 3, dart: 3, step: 4, set: 2, breathIn: 3, breathOut: 3, thud: 2 };
 
 // wraps the end over the start, so a loop has no seam
 function seamless(x, s) { const n = Math.round(s * SR), L = x.length - n, o = x.slice(0, L); for (let i = 0; i < n; i++) { const a = i / n; o[i] = x[i] * Math.sqrt(a) + x[L + i] * Math.sqrt(1 - a); } return o; }

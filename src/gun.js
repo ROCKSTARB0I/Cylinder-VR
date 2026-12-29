@@ -46,13 +46,15 @@ export class Gun {
     this.trigger = G(P.trigger, V(0, -.036, -.016)); this.hammer = G(P.hammer, V(0, -.018, -.035)); this.crane = G(P.crane, V(0, -.038, 0)); g.add(this.trigger, this.hammer, this.crane);
     this.cyl = G(P.cyl, V(0, AX, 0)); this.cyl.position.set(0, AX + .038, 0); this.crane.add(this.cyl);
     this.bores = Array.from({ length: 6 }, (_, i) => { const a = i * STEP, b = new THREE.Object3D(); b.position.set(.0118 * Math.sin(a), .0118 * Math.cos(a), 0); this.cyl.add(b); return b; });
-    this.round = new THREE.Group(); for (const m of [...P.case, ...P.slug]) { m.castShadow = true; this.round.add(m); } this.slug = P.slug[0]; this.brass = P.case; this.chamber = -1; this.in = 0;
+    this.round = new THREE.Group(); for (const m of [...P.case, ...P.slug]) { m.castShadow = true; this.round.add(m); } this.slug = P.slug[0]; this.brass = P.case; this.chamber = -1; this.in = 0; this.extra = []; this.filled = new Set();
     this.muzzle = new THREE.Object3D(); this.muzzle.position.copy(MUZZLE); g.add(this.muzzle);
     const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), x = c.getContext('2d'), q = x.createRadialGradient(64, 64, 0, 64, 64, 62); q.addColorStop(0, '#fff'); q.addColorStop(.2, '#ffe39a'); q.addColorStop(.5, 'rgba(255,120,30,.5)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); x.translate(64, 64); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 9; i++) { x.rotate(.7); x.fillStyle = 'rgba(255,190,90,.35)'; x.fillRect(0, -2, 60, 4); }
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(.32, .32), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); this.flash.visible = false; this.light = new THREE.PointLight(0xffb35c, 0, 5, 1.6); this.muzzle.add(this.flash, this.light);
     Object.assign(this, { open: 0, wantOpen: 0, spin: 0, ang: 0, pull: 0, fell: 9, ft: 9, rec: 0, click: -1 }); this.tip = V(); this.slugAt = V();
   }
-  seat(i) { if (i === this.chamber) return; this.chamber = i; if (i >= 0) { this.bores[i].add(this.round); this.round.position.set(0, 0, -.03); this.round.quaternion.identity(); this.in = 0; this.slug.visible = true; } else this.round.removeFromParent(); }
+  // more than one round: the earlier ones stay where they were put, the last one is the one that slides home
+  put(i, last) { if (this.filled.has(i)) return; this.filled.add(i); if (last) { this.seat(i); return; } const c = new THREE.Group(); for (const m of this.round.children) c.add(m.clone()); this.bores[i].add(c); this.extra.push(c); }
+  seat(i) { if (i < 0) { for (const c of this.extra) c.removeFromParent(); this.extra.length = 0; this.filled.clear(); } if (i === this.chamber) return; this.chamber = i; if (i >= 0) { this.bores[i].add(this.round); this.round.position.set(0, 0, -.03); this.round.quaternion.identity(); this.in = 0; this.slug.visible = true; } else this.round.removeFromParent(); }
   // squeeze 0..1: the trigger comes back, the hammer rises, the cylinder turns to the next chamber and locks just before it falls
   squeeze(x) { this.pull = clamp(x); }
   drop() { this.fell = 0; this.pull = 0; this.ang += STEP; }                                   // the hammer falls

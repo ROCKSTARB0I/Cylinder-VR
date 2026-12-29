@@ -14,6 +14,12 @@ A VR horror game about Russian roulette for 2 to 6 players. Load one round, clos
 | Spin | Swipe the cylinder with your other hand | Click the cylinder |
 | Fire | Hold it to your head and squeeze the trigger | Click to raise, then hold the button |
 
+## Bluffing and house rules
+
+On your turn you can look into the cylinder, where only you can see. Then pull the trigger yourself, or tell the next player it is empty and pass it on. They can believe you, or call you a liar and make you prove it. The computer players look, lie, get nervous and hold grudges too, and each of the ten has their own recorded voice.
+
+Before a game you can turn bluffing off, load one to three rounds, and choose whether the cylinder is spun after every pull or only once.
+
 Bare-hand tracking works too. Pick sitting or standing and set your height before you start, or change it at the table.
 
 ## Online rooms and voice
@@ -41,4 +47,4 @@ It exits with 0 when closed normally and 1 when the engine is missing. The scrip
 
 ## Assets
 
-Characters are built from MakeHuman's CC0 assets by `tools/build_cast.py`. The revolver (`tools/build_gun.py`) and every sound (`src/sfx.js`, `tools/render_sounds.mjs`) are made by the scripts in this repository. three.js is MIT licensed.
+Characters are built from MakeHuman's CC0 assets by `tools/build_cast.py`. The revolver (`tools/build_gun.py`) and every sound (`src/sfx.js`, `tools/render_sounds.mjs`) are made by the scripts in this repository. The computer players' lines are acted by Qwen3-TTS (Apache 2.0) through `tools/build_voices.py`. three.js is MIT licensed.

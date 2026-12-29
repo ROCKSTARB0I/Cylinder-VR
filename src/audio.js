@@ -1,6 +1,6 @@
 // Places every sound in the room: 3D position, the room's echo, sound through walls, and what a gunshot does to your ears.
 const SR = 48000, LEAD = .25;   // every loop file has a lead-in and tail, so audio compression can't put a gap in it
-const GAIN = { shot: 1, hammerFall: .5, click: .2, cock: .38, trigger: .16, open: .42, close: .6, load: .3, unload: .24, brass: .26, spin: .42, splat: .75, bone: .5, drip: .14, gurgle: .4, thud: .75, creak: .2, cloth: .12, set: .4, lift: .3, glass: .55, clink: .22, bell: .3, dart: .5, step: .16, breathIn: .1, breathOut: .12, gasp: .34, heart: .5 };
+const GAIN = { shot: 1, hammerFall: .5, click: .2, cock: .38, trigger: .16, open: .42, close: .6, load: .3, unload: .24, brass: .26, spin: .42, splat: .75, bone: .5, gut: .16, gurgle: .4, thud: .75, creak: .2, cloth: .12, set: .4, lift: .3, glass: .55, clink: .22, bell: .3, dart: .5, step: .16, breathIn: .1, breathOut: .12, gasp: .34, heart: .5 };
 export class Sound {
   constructor() {
     const c = this.ctx = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' });
@@ -18,6 +18,12 @@ export class Sound {
     const list = await (await get('index.json')).json(), names = Object.keys(list.files); let n = 0; this.loops = list.loops; this.missing = [];
     await Promise.all(names.map(async f => { try { const b = await this.ctx.decodeAudioData(await (await get(f)).arrayBuffer()), [k] = list.files[f]; if (k === 'echo') this.verb.buffer = b; else (this.buf[k] ??= []).push(b); } catch (e) { this.missing.push(f); console.warn('sound skipped:', f, e); } progress(++n / names.length); }));
   }
+  // Spoken lines come after everything else, so nobody waits for them. Each has its loudness worked out once, to move the lips with.
+  async loadVoices() {
+    const dir = new URL('../assets/voice/', import.meta.url), names = await (await fetch(new URL('index.json', dir))).json(); this.lines = {};
+    for (let i = 0; i < names.length; i += 8) await Promise.all(names.slice(i, i + 8).map(async n => { try { const b = await this.ctx.decodeAudioData(await (await fetch(new URL(n + '.m4a', dir))).arrayBuffer()), d = b.getChannelData(0), w = Math.floor(b.sampleRate / 50), e = []; for (let k = 0; k < d.length; k += w) { let s = 0, z = 0; for (let j = k; j < Math.min(d.length, k + w); j++) { s += d[j] * d[j]; if (j && (d[j] > 0) !== (d[j - 1] > 0)) z++; } e.push([Math.min(1, Math.sqrt(s / w) * 5), Math.max(-1, Math.min(1, z / w * 14 - 1))]); } this.lines[n] = { b, e }; } catch (x) { console.warn('line skipped:', n, x); } }));
+  }
+  say(name, pos, gain = 1) { const l = this.lines?.[name]; if (!l || this.ctx.state !== 'running') return null; const s = this.ctx.createBufferSource(), g = this.G(gain * 1.5), p = this.#pan(pos, 1); s.buffer = l.b; s.connect(g).connect(p).connect(this.dry); g.connect(this.G(.25, this.wet)); s.start(); s.onended = () => { g.disconnect(); p.disconnect(); }; const t0 = this.ctx.currentTime; return { long: l.b.duration, stop: () => { try { s.stop(); } catch {} }, move: v => this.move(p, v), at: () => l.e[Math.floor((this.ctx.currentTime - t0) * 50)] || [0, 0] }; }
   resume() { return this.ctx.resume(); }
   #pan(pos, ref = .7) { const p = this.ctx.createPanner(); Object.assign(p, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: ref, rolloffFactor: 1.1 }); this.move(p, pos); return p; }
   move(p, v) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; }
