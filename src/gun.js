@@ -48,8 +48,13 @@ export class Gun {
     this.bores = Array.from({ length: 6 }, (_, i) => { const a = i * STEP, b = new THREE.Object3D(); b.position.set(.0118 * Math.sin(a), .0118 * Math.cos(a), 0); this.cyl.add(b); return b; });
     this.round = new THREE.Group(); for (const m of [...P.case, ...P.slug]) { m.castShadow = true; this.round.add(m); } this.slug = P.slug[0]; this.brass = P.case; this.chamber = -1; this.in = 0; this.extra = []; this.filled = new Set();
     this.muzzle = new THREE.Object3D(); this.muzzle.position.copy(MUZZLE); g.add(this.muzzle);
-    const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), x = c.getContext('2d'), q = x.createRadialGradient(64, 64, 0, 64, 64, 62); q.addColorStop(0, '#fff'); q.addColorStop(.2, '#ffe39a'); q.addColorStop(.5, 'rgba(255,120,30,.5)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); x.translate(64, 64); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 9; i++) { x.rotate(.7); x.fillStyle = 'rgba(255,190,90,.35)'; x.fillRect(0, -2, 60, 4); }
-    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(.32, .32), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); this.flash.visible = false; this.light = new THREE.PointLight(0xffb35c, 0, 5, 1.6); this.muzzle.add(this.flash, this.light);
+    const art = (w, h, f) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); f(c.getContext('2d')); return new THREE.CanvasTexture(c); }, glow = (x, X, Y, R, cs) => { const q = x.createRadialGradient(X, Y, 0, X, Y, R); cs.forEach((s, i) => q.addColorStop(i / (cs.length - 1), s)); x.fillStyle = q; x.beginPath(); x.arc(X, Y, R, 0, 7); x.fill(); };
+    const hot = (map, w, h, k = 1) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: 2 }));
+    const star = art(256, 256, x => { x.globalCompositeOperation = 'lighter'; glow(x, 128, 128, 120, ['rgba(255,210,130,.85)', 'rgba(255,120,30,.28)', 'rgba(120,30,0,.06)', 'rgba(0,0,0,0)']); x.translate(128, 128); for (let i = 0; i < 17; i++) { const L = 46 + Math.random() * 78, w = 5 + Math.random() * 13; x.rotate(.37 + Math.random() * .1); const q = x.createLinearGradient(0, 0, L, 0); q.addColorStop(0, 'rgba(255,240,200,.9)'); q.addColorStop(.35, 'rgba(255,170,60,.5)'); q.addColorStop(1, 'rgba(180,40,0,0)'); x.fillStyle = q; x.beginPath(); x.moveTo(0, -w / 2); x.quadraticCurveTo(L * .5, -w * .5, L, 0); x.quadraticCurveTo(L * .5, w * .5, 0, w / 2); x.fill(); } x.setTransform(1, 0, 0, 1, 0, 0); glow(x, 128, 128, 30, ['#fff', 'rgba(255,240,200,.9)', 'rgba(255,200,110,0)']); });
+    const jet = art(256, 128, x => { x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 46; i++) { const u = Math.random() ** .8, r = (1 - u) * 13 + 5 + Math.sin(u * 3.1) * 20; glow(x, 16 + u * 200, 64 + (Math.random() - .5) * r * 1.3, r, u < .3 ? ['rgba(255,250,230,.55)', 'rgba(255,190,90,.2)', 'rgba(0,0,0,0)'] : ['rgba(255,170,70,.34)', 'rgba(230,80,15,.13)', 'rgba(0,0,0,0)']); } });
+    this.flash = new THREE.Group(); this.star = hot(star, .3, .3, 1.7); this.jets = [0, 1].map(i => { const m = hot(jet, .24, .115, 1.6); m.rotation.set(i ? Math.PI / 2 : 0, -Math.PI / 2, 0, 'YXZ'); m.position.z = .105; return m; }); this.gaps = [-1, 1].map(s => { const m = hot(jet, .085, .05, 1.3); m.rotation.y = s > 0 ? 0 : Math.PI; m.position.set(s * .052, -.004, -.107); return m; });
+    this.flash.add(this.star, ...this.jets, ...this.gaps); this.flash.visible = false; this.light = new THREE.PointLight(0xffb35c, 0, 6, 1.6); this.muzzle.add(this.flash, this.light);
+    const haze = art(64, 64, x => glow(x, 32, 32, 32, ['rgba(255,255,255,.55)', 'rgba(255,255,255,.22)', 'rgba(255,255,255,0)'])); this.smoke = Array.from({ length: 16 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haze, color: 0x8b847b, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; return { s, v: V(), a: 9, L: 1 }; });
     Object.assign(this, { open: 0, wantOpen: 0, spin: 0, ang: 0, pull: 0, fell: 9, ft: 9, rec: 0, click: -1 }); this.tip = V(); this.slugAt = V();
   }
   // more than one round: the earlier ones stay where they were put, the last one is the one that slides home
@@ -58,7 +63,12 @@ export class Gun {
   // squeeze 0..1: the trigger comes back, the hammer rises, the cylinder turns to the next chamber and locks just before it falls
   squeeze(x) { this.pull = clamp(x); }
   drop() { this.fell = 0; this.pull = 0; this.ang += STEP; }                                   // the hammer falls
-  fire() { this.ft = 0; this.rec = 1; this.flash.rotation.z = Math.random() * 6; }
+  // shows the flash and smoke to the graphics card once while loading, so the first shot doesn't stutter
+  warm(on) { if (on) this._was = this.group.visible; this.group.visible = on || this._was; this.flash.visible = on; for (const m of this.smoke) { if (on && !m.s.parent) this.group.parent?.add(m.s); m.s.visible = on; } }
+  fire() {
+    this.ft = 0; this.rec = 1; this.star.scale.setScalar(.85 + Math.random() * .4); this.turnBy = Math.random() * 6; for (const m of this.jets) m.scale.set(.85 + Math.random() * .4, (.8 + Math.random() * .5) * (Math.random() < .5 ? -1 : 1), 1);
+    const p = this.muzzle.getWorldPosition(V()), z = V(0, 0, 1).transformDirection(this.group.matrixWorld); this.smoke.forEach((m, i) => { if (!m.s.parent) this.group.parent?.add(m.s); m.a = 0; m.L = .9 + Math.random() * 1.5; m.s.position.copy(p).addScaledVector(z, i * .004); m.v.copy(z).multiplyScalar(.15 + Math.random() * 1.5).add(V((Math.random() - .5) * .5, Math.random() * .35, (Math.random() - .5) * .5)); m.s.visible = true; });
+  }
   flick(v) { this.spin = v; }
   update(dt, cam) {
     const O = this.open; this.open += (this.wantOpen - this.open) * (1 - Math.exp(-dt * 12)); this.spin *= Math.exp(-dt * 1.35); if (Math.abs(this.spin) < .7) this.spin = 0; this.ang += this.spin * dt;
@@ -66,6 +76,7 @@ export class Gun {
     this.crane.rotation.z = -this.open * 1.66; this.cyl.rotation.z = this.ang + clamp(k) * STEP; const tick = Math.floor(this.cyl.rotation.z / STEP); this.ticked = tick !== this.lastTick && this.spin !== 0; this.lastTick = tick;
     this.hammer.rotation.x = -clamp((p - .06) / .9) * .62; this.trigger.rotation.x = clamp(p) * .3; this.fell += dt; this.rec *= Math.exp(-dt * 8);
     if (this.chamber >= 0 && this.in < 1) { this.in = Math.min(1, this.in + dt * 4.5); this.round.position.z = -.03 * (1 - this.in) ** 2; }
-    this.ft += dt; this.flash.visible = this.ft < .045; if (this.flash.visible && cam) this.flash.lookAt(cam); this.light.intensity = Math.max(0, 1 - this.ft / .07) * 34;
+    const lit = this.ft; this.ft += dt; this.flash.visible = lit < .05; if (this.flash.visible) { if (cam) { this.star.lookAt(cam); this.star.rotateZ(this.turnBy); } const k = lit < .02 ? 1 : 1 - (lit - .02) / .04; for (const m of this.flash.children) m.material.opacity = k; } this.light.intensity = Math.max(0, 1 - lit / .085) ** 1.5 * 30;
+    for (const m of this.smoke) if (m.s.visible) { m.a += dt; const u = m.a / m.L; if (u >= 1) { m.s.visible = false; continue; } m.v.multiplyScalar(Math.exp(-dt * 4.2)); m.v.y += dt * .16; m.s.position.addScaledVector(m.v, dt); m.s.scale.setScalar(.03 + .3 * Math.sqrt(u)); m.s.material.opacity = .3 * (1 - u) ** 1.6 * Math.min(1, u * 14); }
   }
 }

@@ -1,6 +1,6 @@
 // Places every sound in the room: 3D position, the room's echo, sound through walls, and what a gunshot does to your ears.
 const SR = 48000, LEAD = .25;   // every loop file has a lead-in and tail, so audio compression can't put a gap in it
-const GAIN = { shot: 1, hammerFall: .5, click: .2, cock: .38, trigger: .16, open: .42, close: .6, load: .3, unload: .24, brass: .26, spin: .42, splat: .75, bone: .5, gut: .16, gurgle: .4, thud: .75, creak: .2, cloth: .12, set: .4, lift: .3, glass: .55, clink: .22, bell: .3, dart: .5, step: .16, breathIn: .1, breathOut: .12, gasp: .34, heart: .5 };
+const GAIN = { shot: 1, hammerFall: .5, click: .2, cock: .38, trigger: .16, open: .42, close: .6, load: .3, unload: .24, brass: .26, spin: .42, splat: .75, bone: .5, gut: .16, gurgle: .4, thud: .75, creak: .2, cloth: .12, set: .4, clatter: .5, lift: .3, glass: .55, clink: .22, bell: .3, dart: .5, step: .16, breathIn: .1, breathOut: .12, gasp: .34, heart: .5 };
 export class Sound {
   constructor() {
     const c = this.ctx = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' });

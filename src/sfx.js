@@ -71,6 +71,8 @@ export const ONE = {
   cloth: r => scrape(.35, r, 500, 5200, s => bump(.35)(s) * (.5 + .5 * Math.sin(s * 71) ** 2)),
   // steel laid down on, or lifted off, a wooden table
   set: r => { const o = buf(.5); add(o, struck(WOOD, r, { len: .3, crunch: .4 }), 0, .8); add(o, struck(FRAME, r, { len: .2 }), .001, .5); add(o, struck(FRAME, r, { len: .15 }), .055 + r() * .02, .28); add(o, struck(WOOD, r, { len: .2 }), .057, .3); return o; },
+  // two pounds of steel dropped on boards: the wood booms, the frame rings, and the loose parts rattle
+  clatter: r => { const o = buf(.7), k = .92 + r() * .16; add(o, struck(WOOD.map(([f, t, g]) => [f * k * 1.25, t * .8, g]), r, { len: .3, crunch: .5 }), 0, 1.15); add(o, struck([[1240 * k, .09, .5], [2310 * k, .13, .45], [3870 * k, .09, .3], [6240 * k, .05, .2]], r, { len: .35, crunch: 1.1 }), .0008, .75); add(o, struck(FRAME, r, { len: .24 }), .001, .5); for (let i = 0; i < 4; i++) add(o, struck(PAWL, r, { len: .05, detune: .05 }), .012 + r() * .09, .1 + r() * .16); return o; },
   lift: r => { const o = buf(.45); add(o, scrape(.16, r, 700, 4200, bump(.16)), 0, .16); add(o, struck(FRAME, r, { len: .15 }), .05, .2); add(o, struck(PAWL, r), .17, .16); add(o, scrape(.2, r, 300, 1900, bump(.2)), .18, .1); return o; },
   glass: r => { const o = buf(1.3); add(o, env(bq(noise(.12, r), 'hp', 2600), s => Math.exp(-s * 55)), 0, 1.1); for (let i = 0; i < 44; i++) { const t = i < 7 ? r() * .012 : .75 * r() ** 2, f = 2100 + r() * 7400; add(o, struck([[f, .07 + r() * .12, .5], [f * 1.61, .06, .32], [f * 2.33, .04, .2]], r, { len: .22, crunch: .25 }), t, (i < 7 ? .6 : .3) * (1 - t) * (.3 + r())); } return o; },
   clink: r => { const f = 2300 + r() * 500; return struck([[f, .5, .5], [f * 2.41, .3, .28], [f * 4.1, .14, .14]], r, { len: .7, crunch: .2 }); },
@@ -89,7 +91,7 @@ export const ONE = {
   slide: r => add(env(bq(noise(.75, r), 'bp', s => 900 + 500 * Math.sin(s * 7), .8), s => Math.sin(Math.min(1, s / .7) * Math.PI) ** .7), struck([[410, .05, .5], [1700, .03, .4]], r, { len: .12 }), .66, .5),
 };
 // Which sounds have several takes, so nothing repeats exactly
-export const TAKES = { click: 6, hammerFall: 3, load: 4, gut: 10, splat: 3, creak: 4, brass: 3, cloth: 3, glass: 3, clink: 3, dart: 3, step: 4, set: 2, breathIn: 3, breathOut: 3, thud: 2 };
+export const TAKES = { click: 6, hammerFall: 3, load: 4, gut: 10, splat: 3, creak: 4, brass: 3, cloth: 3, glass: 3, clink: 3, dart: 3, step: 4, set: 2, clatter: 5, breathIn: 3, breathOut: 3, thud: 2 };
 
 // wraps the end over the start, so a loop has no seam
 function seamless(x, s) { const n = Math.round(s * SR), L = x.length - n, o = x.slice(0, L); for (let i = 0; i < n; i++) { const a = i / n; o[i] = x[i] * Math.sqrt(a) + x[L + i] * Math.sqrt(1 - a); } return o; }
