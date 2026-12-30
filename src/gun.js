@@ -64,7 +64,7 @@ export class Gun {
   squeeze(x) { this.pull = clamp(x); }
   drop() { this.fell = 0; this.pull = 0; this.ang += STEP; }                                   // the hammer falls
   // shows the flash and smoke to the graphics card once while loading, so the first shot doesn't stutter
-  warm(on) { if (on) this._was = this.group.visible; this.group.visible = on || this._was; this.flash.visible = on; for (const m of this.smoke) { if (on && !m.s.parent) this.group.parent?.add(m.s); m.s.visible = on; } }
+  samples() { const s = this.smoke[0].s.clone(); return [this.flash.clone(), s]; }
   fire() {
     this.ft = 0; this.rec = 1; this.star.scale.setScalar(.85 + Math.random() * .4); this.turnBy = Math.random() * 6; for (const m of this.jets) m.scale.set(.85 + Math.random() * .4, (.8 + Math.random() * .5) * (Math.random() < .5 ? -1 : 1), 1);
     const p = this.muzzle.getWorldPosition(V()), z = V(0, 0, 1).transformDirection(this.group.matrixWorld); this.smoke.forEach((m, i) => { if (!m.s.parent) this.group.parent?.add(m.s); m.a = 0; m.L = .9 + Math.random() * 1.5; m.s.position.copy(p).addScaledVector(z, i * .004); m.v.copy(z).multiplyScalar(.15 + Math.random() * 1.5).add(V((Math.random() - .5) * .5, Math.random() * .35, (Math.random() - .5) * .5)); m.s.visible = true; });
