@@ -22,6 +22,12 @@ Before a game you can turn bluffing off, load one to three rounds, and choose wh
 
 Bare-hand tracking works too. Pick sitting or standing and set your height before you start, or change it at the table.
 
+## Talking to the computer players
+
+The game asks for your microphone when it opens. Say someone's name, or look at them, and talk: they turn to you and answer. Ask if they are lying, tell them to hurry, wish them luck, insult them. If you have just told somebody the chamber is empty, how you say it changes whether they believe you. If you say no name and look at nobody, whoever you last spoke to answers. They answer with lines recorded for them, so they pick the one that fits best. The "They answer" button next to the mic turns this off.
+
+What you say is turned into words on your own device by Whisper (`src/listen.js`), about 110 MB that loads once in the background. The sound is never kept, and it is only sent to the other people in your room. `M` mutes the mic.
+
 ## Online rooms and voice
 
 Online play needs the room server: `python3 server/server.py 9760` (Python 3, nothing to install), then open http://localhost:9760. The computer players work without it. Voice goes directly between players, so a few strict networks may block it.
@@ -48,3 +54,5 @@ It exits with 0 when closed normally and 1 when the engine is missing. The scrip
 ## Assets
 
 Characters are built from MakeHuman's CC0 assets by `tools/build_cast.py`. The revolver (`tools/build_gun.py`) and every sound (`src/sfx.js`, `tools/render_sounds.mjs`) are made by the scripts in this repository. The computer players' lines are acted by Qwen3-TTS (Apache 2.0) through `tools/build_voices.py`. three.js is MIT licensed.
+
+Speech is understood with OpenAI's Whisper (base.en), run by Transformers.js (Apache 2.0, loaded from a public mirror) and ONNX Runtime Web (MIT, in `vendor/whisper` with the model).

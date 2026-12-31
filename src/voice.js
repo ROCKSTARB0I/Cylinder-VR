@@ -5,14 +5,14 @@ export class Voice {
     Object.assign(this, { net, audio, peers: new Map(), track: null, muted: false, error: '' });
     net.on('roster', () => this.sync()).on('rtc', m => this.#signal(m.from, m.d).catch(e => console.warn('voice', e.message)));
   }
-  // Only ever called from the player's own "voice chat" button.
+  // Asked for once when the game opens, and again from the mic button if that was refused. The browser always asks you first.
   async enable() {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.track = this.stream.getAudioTracks()[0]; this.track.enabled = !this.muted; this.error = '';
       this.mine = this.#meter(this.audio.ctx.createMediaStreamSource(this.stream));
       for (const p of this.peers.values()) p.tx?.sender.replaceTrack(this.track);
-      return true;
+      this.onMic?.(this.stream); return true;
     } catch (e) { this.error = e.name === 'NotAllowedError' ? 'Microphone access was blocked.' : 'No microphone found.'; return false; }
   }
   mute(on = !this.muted) { this.muted = on; if (this.track) this.track.enabled = !on; return on; }
@@ -60,5 +60,5 @@ export class Voice {
     const m = id === this.net.id ? (this.muted ? null : this.mine) : this.peers.get(id)?.meter; if (!m) return 0;
     let n = 0; for (let i = 1; i < 512; i++) if (m.d[i] * m.d[i - 1] < 0) n++; const hz = n / 2 * this.audio.ctx.sampleRate / 512; return Math.max(-1, Math.min(1, Math.log2(Math.max(80, hz) / 750) / 1.3));
   }
-  close() { for (const id of [...this.peers.keys()]) this.#drop(id); this.track?.stop(); this.track = this.mine = null; }
+  close() { for (const id of [...this.peers.keys()]) this.#drop(id); }          // leaving a room; the mic stays on for whoever you talk to next
 }

@@ -185,7 +185,7 @@ def recv(c):
         if a & 128: return out.decode('utf-8', 'replace')
 
 
-TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png',
+TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png',
          '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.m4a': 'audio/mp4', '.svg': 'image/svg+xml'}
 
 

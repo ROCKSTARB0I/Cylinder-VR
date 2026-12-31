@@ -20,7 +20,7 @@ export class Game {
   #pos = 0;
   constructor(players, { rand = secureInt, now = 0, rules } = {}) {
     if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) throw new Error('needs 2 to 6 players');
-    this.rand = rand; this.rules = house(rules); this.offer = null; this.looked = null; this.blind = null;
+    this.rand = rand; this.rules = house(rules); this.offer = null; this.looked = null; this.blind = null; this.said = null;
     this.players = players.map((p, i) => ({ id: p.id, name: p.name, look: p.look ?? i, ai: !!p.ai, seat: i, alive: true, here: true }));
     this.turn = rand(players.length); this.round = 1; this.seq = 0; this.last = null; this.winner = null;
     this.loaded = 0;
@@ -50,6 +50,12 @@ export class Game {
     if (this.phase === 'turn' && m.a === 'pull') { this.#resolve(now); return true; }
     if (this.phase === 'turn' && m.a === 'shoot') { const to = this.players.find(p => p.id === m.at); if (!to?.alive || to.id === id) return false; this.#foul(to, now); return true; }
     return false;
+  }
+  // A computer player answers something said to them. If it was about an offer still on the table, how it was put changes how far they believe it.
+  speak(to, slot, sway = 0, from = null) {
+    const p = this.players.find(x => x.id === to), o = this.offer; if (!p?.ai || !p.alive || this.phase === 'over' || !/^[a-z0-9]{2,8}$/.test(slot)) return false;
+    if (o && !o.called && o.from === from && o.to === to && Number.isFinite(sway)) o.sway = Math.max(-.25, Math.min(.45, o.sway + sway));
+    this.said = { id: to, slot, n: (this.said?.n ?? 0) + 1 }; return true;
   }
   get canLook() { return this.rules.bluff && this.phase === 'turn' && !this.looked && !this.offer && this.blind !== this.active.id; }
   // What the player who looked saw. Only the host has this. It goes out mixed with a secret bit that player chose, so nobody else can read it.
@@ -94,7 +100,7 @@ export class Game {
   // What everyone may see. The chambers are only listed while the cylinder is open; the position never is.
   view() {
     return { phase: this.phase, moving: !!this.until, seq: this.seq, round: this.round, turn: this.turn, loaded: this.loaded,
-      chambers: this.phase === 'configure' ? [...this.#chambers] : null, last: this.last && { ...this.last }, winner: this.winner, rules: { ...this.rules }, blind: this.blind,
+      chambers: this.phase === 'configure' ? [...this.#chambers] : null, last: this.last && { ...this.last }, winner: this.winner, said: this.said, rules: { ...this.rules }, blind: this.blind,
       offer: this.offer && { ...this.offer }, looked: this.looked && { id: this.looked.id, bit: (this.#chambers[this.#pos] ? 1 : 0) ^ this.looked.mask, tell: this.looked.tell },
       players: this.players.map(p => ({ ...p })) };
   }

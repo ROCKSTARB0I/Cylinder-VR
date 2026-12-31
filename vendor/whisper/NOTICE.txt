@@ -1,0 +1,3 @@
+model/: Whisper base.en by OpenAI, ONNX form. The encoder was changed by tools/shorten_ears.py so it can work on short sounds.
+@huggingface/transformers 4.4.0, Apache 2.0 (LICENSE-transformers.js), is loaded from cdn.jsdelivr.net or unpkg.com by src/listen.js.
+ort-wasm-*: onnxruntime-web 1.31.1 by Microsoft, MIT.
